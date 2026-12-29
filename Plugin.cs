@@ -1,0 +1,118 @@
+using BepInEx;
+using R2API;
+using RoR2;
+using UnityEngine;
+using UnityEngine.AddressableAssets;
+using UnityEngine.Networking;
+
+namespace FrostRelay
+{
+    [BepInDependency(ItemAPI.PluginGUID)]
+    [BepInDependency(LanguageAPI.PluginGUID)]
+    [BepInPlugin(Guid, "Frost Relay", "1.0.0")]
+    public sealed class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "dfgdfhndfb.FrostRelay";
+        internal static ItemDef Fridge;
+        private GameObject display;
+        private float nextCheck;
+
+        private void Awake()
+        {
+            LanguageAPI.Add("FROSTRELAY_NAME", "Frost Relay");
+            LanguageAPI.Add("FROSTRELAY_PICKUP", "Kills charge the teleporter.");
+            LanguageAPI.Add("FROSTRELAY_DESC", "While the teleporter is charging, kills grant <style=cIsUtility>2% teleporter charge</style> <style=cStack>(+2% per stack)</style>.");
+            LanguageAPI.Add("FROSTRELAY_LORE", "A compact refrigeration unit with an unusually strong connection to the local teleporter.");
+            LanguageAPI.Add("FROSTRELAY_NAME", "Криореле", "ru");
+            LanguageAPI.Add("FROSTRELAY_PICKUP", "Убийства заряжают телепорт.", "ru");
+            LanguageAPI.Add("FROSTRELAY_DESC", "Во время зарядки телепорта убийства добавляют <style=cIsUtility>2% заряда</style> <style=cStack>(+2% за каждый предмет)</style>.", "ru");
+            LanguageAPI.Add("FROSTRELAY_LORE", "Компактный холодильник, подключённый к местному телепорту.", "ru");
+
+            Fridge = ScriptableObject.CreateInstance<ItemDef>();
+            Fridge.name = "FROSTRELAY";
+            Fridge.nameToken = "FROSTRELAY_NAME";
+            Fridge.pickupToken = "FROSTRELAY_PICKUP";
+            Fridge.descriptionToken = "FROSTRELAY_DESC";
+            Fridge.loreToken = "FROSTRELAY_LORE";
+            Fridge._itemTierDef = Addressables.LoadAssetAsync<ItemTierDef>("RoR2/Base/Common/Tier2Def.asset").WaitForCompletion();
+            Fridge.canRemove = true;
+            Fridge.hidden = false;
+            Fridge.tags = new[] { ItemTag.Utility, ItemTag.OnKillEffect };
+            Fridge.pickupIconSprite = FridgeArt.MakeIcon();
+            var model = FridgeArt.MakeModel();
+            model.name = "FrostRelayPickup";
+            DontDestroyOnLoad(model);
+            model.transform.position = new Vector3(0, -10000, 0);
+            Fridge.pickupModelPrefab = model;
+            ItemAPI.Add(new CustomItem(Fridge, new ItemDisplayRuleDict(null)));
+            GlobalEventManager.onCharacterDeathGlobal += OnDeath;
+            Logger.LogInfo("Frost Relay loaded.");
+        }
+
+        private void OnDestroy()
+        {
+            GlobalEventManager.onCharacterDeathGlobal -= OnDeath;
+            if (display) Destroy(display);
+        }
+
+        private static void OnDeath(DamageReport report)
+        {
+            if (!NetworkServer.active || !report.attackerBody || !report.attackerBody.isPlayerControlled ||
+                !report.attackerBody.inventory || report.victimTeamIndex == TeamIndex.Player ||
+                report.victimTeamIndex == TeamIndex.Neutral) return;
+            var teleporter = TeleporterInteraction.instance;
+            if (!teleporter || !teleporter.holdoutZoneController) return;
+            var zone = teleporter.holdoutZoneController;
+            if (zone.charge <= 0f || zone.charge >= 1f) return;
+            int stacks = report.attackerBody.inventory.GetItemCountEffective(Fridge);
+            if (stacks > 0)
+                zone.charge = Mathf.Clamp01(zone.charge + 0.02f * stacks);
+        }
+
+        private void Update()
+        {
+            // Test shortcut for a solo run.
+            if (Input.GetKeyDown(KeyCode.F8) && NetworkServer.active && Run.instance &&
+                PlayerCharacterMasterController.instances.Count == 1)
+            {
+                var player = PlayerCharacterMasterController.instances[0];
+                if (player && player.master && player.master.inventory)
+                {
+                    player.master.inventory.GiveItemPermanent(Fridge);
+                    Logger.LogInfo("Frost Relay granted for testing.");
+                }
+            }
+            if (Time.unscaledTime < nextCheck) return;
+            nextCheck = Time.unscaledTime + 0.5f;
+            var teleporter = TeleporterInteraction.instance;
+            bool show = false;
+            if (teleporter && Fridge)
+            {
+                foreach (var player in PlayerCharacterMasterController.instances)
+                {
+                    if (player && player.master && player.master.inventory &&
+                        player.master.inventory.GetItemCountEffective(Fridge) > 0)
+                    {
+                        show = true;
+                        break;
+                    }
+                }
+            }
+            if (!show)
+            {
+                if (display) Destroy(display);
+                display = null;
+                return;
+            }
+            if (!display || display.transform.parent != teleporter.transform)
+            {
+                if (display) Destroy(display);
+                display = FridgeArt.MakeModel();
+                display.name = "FrostRelayTeleporterDisplay";
+                display.transform.SetParent(teleporter.transform, false);
+                display.transform.localPosition = new Vector3(0, 3.2f, 0);
+                display.transform.localRotation = Quaternion.identity;
+            }
+        }
+    }
+}
