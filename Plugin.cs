@@ -2,14 +2,13 @@ using BepInEx;
 using R2API;
 using RoR2;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
 using UnityEngine.Networking;
 
 namespace FrostRelay
 {
     [BepInDependency(ItemAPI.PluginGUID)]
     [BepInDependency(LanguageAPI.PluginGUID)]
-    [BepInPlugin(Guid, "Frost Relay", "1.0.0")]
+    [BepInPlugin(Guid, "Frost Relay", "1.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "dfgdfhndfb.FrostRelay";
@@ -28,23 +27,18 @@ namespace FrostRelay
             LanguageAPI.Add("FROSTRELAY_DESC", "Во время зарядки телепорта убийства добавляют <style=cIsUtility>2% заряда</style> <style=cStack>(+2% за каждый предмет)</style>.", "ru");
             LanguageAPI.Add("FROSTRELAY_LORE", "Компактный холодильник, подключённый к местному телепорту.", "ru");
 
-            Fridge = ScriptableObject.CreateInstance<ItemDef>();
-            Fridge.name = "FROSTRELAY";
-            Fridge.nameToken = "FROSTRELAY_NAME";
-            Fridge.pickupToken = "FROSTRELAY_PICKUP";
-            Fridge.descriptionToken = "FROSTRELAY_DESC";
-            Fridge.loreToken = "FROSTRELAY_LORE";
-            Fridge._itemTierDef = Addressables.LoadAssetAsync<ItemTierDef>("RoR2/Base/Common/Tier2Def.asset").WaitForCompletion();
-            Fridge.canRemove = true;
-            Fridge.hidden = false;
-            Fridge.tags = new[] { ItemTag.Utility, ItemTag.OnKillEffect };
-            Fridge.pickupIconSprite = FridgeArt.MakeIcon();
             var model = FridgeArt.MakeModel();
             model.name = "FrostRelayPickup";
             DontDestroyOnLoad(model);
             model.transform.position = new Vector3(0, -10000, 0);
-            Fridge.pickupModelPrefab = model;
-            ItemAPI.Add(new CustomItem(Fridge, new ItemDisplayRuleDict(null)));
+            var item = new CustomItem(
+                "FROSTRELAY", "FROSTRELAY_NAME", "FROSTRELAY_DESC",
+                "FROSTRELAY_LORE", "FROSTRELAY_PICKUP",
+                FridgeArt.MakeIcon(), model, ItemTier.Tier2,
+                new[] { ItemTag.Utility, ItemTag.OnKillEffect },
+                true, false, null, new ItemDisplayRuleDict(null));
+            Fridge = item.ItemDef;
+            ItemAPI.Add(item);
             GlobalEventManager.onCharacterDeathGlobal += OnDeath;
             Logger.LogInfo("Frost Relay loaded.");
         }
@@ -66,7 +60,7 @@ namespace FrostRelay
             if (zone.charge <= 0f || zone.charge >= 1f) return;
             int stacks = report.attackerBody.inventory.GetItemCountEffective(Fridge);
             if (stacks > 0)
-                zone.charge = Mathf.Clamp01(zone.charge + 0.02f * stacks);
+                zone.RaiseCharge(zone.charge + 0.02f * stacks);
         }
 
         private void Update()
