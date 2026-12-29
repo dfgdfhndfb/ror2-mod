@@ -1,6 +1,8 @@
 using BepInEx;
 using HarmonyLib;
 using R2API;
+using R2API.Networking;
+using R2API.Networking.Interfaces;
 using RoR2;
 using RoR2.UI;
 using System.Collections.Generic;
@@ -13,17 +15,22 @@ namespace FrostRelay
 {
     [BepInDependency(ItemAPI.PluginGUID)]
     [BepInDependency(LanguageAPI.PluginGUID)]
-    [BepInPlugin(Guid, "Frost Relay", "1.1.0")]
+    [BepInDependency(NetworkingAPI.PluginGUID)]
+    [BepInPlugin(Guid, "Frost Relay", "1.2.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "dfgdfhndfb.FrostRelay";
         internal static ItemDef Fridge;
+        private static Plugin instance;
         private GameObject display;
+        private FridgePulse pulse;
         private float nextCheck;
         private Harmony harmony;
 
         private void Awake()
         {
+            instance = this;
+            NetworkingAPI.RegisterMessageType<FridgePulseMessage>();
             LanguageAPI.Add("FROSTRELAY_NAME", "Frost Relay");
             LanguageAPI.Add("FROSTRELAY_PICKUP", "Kills charge the teleporter.");
             LanguageAPI.Add("FROSTRELAY_DESC", "While the teleporter is charging, kills grant <style=cIsUtility>2% teleporter charge</style> <style=cStack>(+2% per stack)</style>.");
@@ -53,6 +60,7 @@ namespace FrostRelay
 
         private void OnDestroy()
         {
+            if (instance == this) instance = null;
             GlobalEventManager.onCharacterDeathGlobal -= OnDeath;
             harmony?.UnpatchSelf();
             if (display) Destroy(display);
@@ -85,7 +93,34 @@ namespace FrostRelay
             if (zone.charge <= 0f || zone.charge >= 1f) return;
             int stacks = report.attackerBody.inventory.GetItemCountEffective(Fridge);
             if (stacks > 0)
+            {
+                float before = zone.charge;
                 zone.RaiseCharge(zone.charge + 0.02f * stacks);
+                float percent = (zone.charge - before) * 100f;
+                if (percent > 0.001f)
+                {
+                    NotifyPulse(percent);
+                    new FridgePulseMessage(percent).Send(NetworkDestination.Clients);
+                }
+            }
+        }
+
+        internal static void NotifyPulse(float percent)
+        {
+            if (!instance || !TeleporterInteraction.instance) return;
+            instance.EnsureDisplay(TeleporterInteraction.instance);
+            if (instance.pulse) instance.pulse.Trigger(percent);
+        }
+
+        private void EnsureDisplay(TeleporterInteraction teleporter)
+        {
+            if (display && display.transform.parent == teleporter.transform) return;
+            if (display) Destroy(display);
+            display = FridgeArt.MakeModel();
+            display.name = "FrostRelayTeleporterDisplay";
+            display.transform.SetParent(teleporter.transform, false);
+            display.transform.localPosition = new Vector3(0, 3.2f, 0);
+            pulse = display.AddComponent<FridgePulse>();
         }
 
         private void Update()
@@ -95,7 +130,7 @@ namespace FrostRelay
                 float t = Time.time;
                 display.transform.localPosition = new Vector3(0, 3.2f + 0.22f * Mathf.Sin(t * 1.8f), 0);
                 display.transform.localRotation = Quaternion.Euler(
-                    5f * Mathf.Sin(t * 1.3f), t * 42f, 7f * Mathf.Sin(t * 1.6f));
+                    5f * Mathf.Sin(t * 1.3f), t * 42f + (pulse ? pulse.SpinAngle : 0), 7f * Mathf.Sin(t * 1.6f));
             }
             // Test shortcut for a solo run.
             if (Input.GetKeyDown(KeyCode.F8) && NetworkServer.active && Run.instance &&
@@ -130,15 +165,7 @@ namespace FrostRelay
                 display = null;
                 return;
             }
-            if (!display || display.transform.parent != teleporter.transform)
-            {
-                if (display) Destroy(display);
-                display = FridgeArt.MakeModel();
-                display.name = "FrostRelayTeleporterDisplay";
-                display.transform.SetParent(teleporter.transform, false);
-                display.transform.localPosition = new Vector3(0, 3.2f, 0);
-                display.transform.localRotation = Quaternion.identity;
-            }
+            EnsureDisplay(teleporter);
         }
     }
 }

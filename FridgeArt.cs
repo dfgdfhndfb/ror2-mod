@@ -6,6 +6,7 @@ namespace FrostRelay
     internal static class FridgeArt
     {
         private static Material enamel, door, chrome, shadow, ruby;
+        private static Mesh starMesh;
         private static readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>();
 
         private static Material Paint(Color color, float gloss)
@@ -89,21 +90,24 @@ namespace FrostRelay
             var obj = new GameObject("Ruby enamel badge");
             obj.transform.SetParent(parent, false);
             obj.transform.localPosition = pos;
-            var verts = new Vector3[11];
-            var indices = new int[30];
-            for (int i = 0; i < 10; i++)
+            if (!starMesh)
             {
-                float angle = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
-                float radius = i % 2 == 0 ? 0.085f : 0.037f;
-                verts[i + 1] = new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0);
-                indices[i * 3] = 0;
-                indices[i * 3 + 1] = i + 1;
-                indices[i * 3 + 2] = (i + 1) % 10 + 1;
+                var verts = new Vector3[11];
+                var indices = new int[30];
+                for (int i = 0; i < 10; i++)
+                {
+                    float angle = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+                    float radius = i % 2 == 0 ? 0.085f : 0.037f;
+                    verts[i + 1] = new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0);
+                    indices[i * 3] = 0;
+                    indices[i * 3 + 1] = i + 1;
+                    indices[i * 3 + 2] = (i + 1) % 10 + 1;
+                }
+                starMesh = new Mesh { name = "Star badge", vertices = verts, triangles = indices };
+                starMesh.RecalculateNormals();
+                starMesh.RecalculateBounds();
             }
-            var mesh = new Mesh { name = "Star badge", vertices = verts, triangles = indices };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            obj.AddComponent<MeshFilter>().sharedMesh = mesh;
+            obj.AddComponent<MeshFilter>().sharedMesh = starMesh;
             obj.AddComponent<MeshRenderer>().sharedMaterial = ruby;
         }
 
@@ -114,15 +118,25 @@ namespace FrostRelay
             Transform t = root.transform;
             Part(t, "Rounded enamel cabinet", Vector3.zero, new Vector3(0.84f, 1.22f, 0.70f), 0.16f, enamel);
             Part(t, "Door gasket", new Vector3(0, 0.02f, 0.34f), new Vector3(0.79f, 1.13f, 0.10f), 0.05f, shadow);
-            Part(t, "Domed enamel door", new Vector3(0, 0.025f, 0.395f), new Vector3(0.76f, 1.10f, 0.16f), 0.078f, door);
-            Part(t, "Chrome trim", new Vector3(0, 0.30f, 0.476f), new Vector3(0.59f, 0.022f, 0.025f), 0.01f, chrome);
-            Part(t, "Latch mount upper", new Vector3(0.25f, 0.12f, 0.49f), new Vector3(0.09f, 0.09f, 0.09f), 0.04f, chrome);
-            Part(t, "Latch mount lower", new Vector3(0.25f, -0.12f, 0.49f), new Vector3(0.09f, 0.09f, 0.09f), 0.04f, chrome);
-            Part(t, "Chromed latch", new Vector3(0.25f, 0, 0.55f), new Vector3(0.068f, 0.32f, 0.07f), 0.033f, chrome);
-            Part(t, "Badge mount", new Vector3(-0.19f, 0.42f, 0.475f), new Vector3(0.19f, 0.18f, 0.035f), 0.016f, chrome);
-            Star(t, new Vector3(-0.19f, 0.42f, 0.496f));
+            Part(t, "Cold interior", new Vector3(0, 0.02f, 0.395f), new Vector3(0.65f, 0.98f, 0.025f), 0.012f, shadow);
             for (int i = 0; i < 3; i++)
-                Part(t, "Lower grille", new Vector3(-0.05f, -0.40f + i * 0.047f, 0.475f),
+                Part(t, "Cooling coil", new Vector3(0, -0.32f + i * 0.27f, 0.414f),
+                    new Vector3(0.53f, 0.022f, 0.025f), 0.01f, chrome);
+            var hinge = new GameObject("DoorHinge").transform;
+            hinge.SetParent(t, false);
+            hinge.localPosition = new Vector3(-0.38f, 0, 0.40f);
+            var panels = new GameObject("DoorPanels").transform;
+            panels.SetParent(hinge, false);
+            panels.localPosition = -hinge.localPosition;
+            Part(panels, "Domed enamel door", new Vector3(0, 0.025f, 0.395f), new Vector3(0.76f, 1.10f, 0.16f), 0.078f, door);
+            Part(panels, "Chrome trim", new Vector3(0, 0.30f, 0.476f), new Vector3(0.59f, 0.022f, 0.025f), 0.01f, chrome);
+            Part(panels, "Latch mount upper", new Vector3(0.25f, 0.12f, 0.49f), new Vector3(0.09f, 0.09f, 0.09f), 0.04f, chrome);
+            Part(panels, "Latch mount lower", new Vector3(0.25f, -0.12f, 0.49f), new Vector3(0.09f, 0.09f, 0.09f), 0.04f, chrome);
+            Part(panels, "Chromed latch", new Vector3(0.25f, 0, 0.55f), new Vector3(0.068f, 0.32f, 0.07f), 0.033f, chrome);
+            Part(panels, "Badge mount", new Vector3(-0.19f, 0.42f, 0.475f), new Vector3(0.19f, 0.18f, 0.035f), 0.016f, chrome);
+            Star(panels, new Vector3(-0.19f, 0.42f, 0.496f));
+            for (int i = 0; i < 3; i++)
+                Part(panels, "Lower grille", new Vector3(-0.05f, -0.40f + i * 0.047f, 0.475f),
                     new Vector3(0.39f, 0.016f, 0.022f), 0.007f, chrome);
             foreach (float x in new[] { -0.27f, 0.27f })
                 Part(t, "Foot", new Vector3(x, -0.62f, 0), new Vector3(0.15f, 0.10f, 0.48f), 0.045f, shadow);

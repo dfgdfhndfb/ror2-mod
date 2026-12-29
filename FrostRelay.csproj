@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.Core" Version="5.4.21" />
@@ -9,5 +9,6 @@
     <PackageReference Include="UnityEngine.Modules" Version="2021.3.33" />
     <PackageReference Include="R2API.Items" Version="1.0.8" />
     <PackageReference Include="R2API.Language" Version="1.0.1" />
+    <PackageReference Include="R2API.Networking" Version="1.0.4" />
   </ItemGroup>
 </Project>
