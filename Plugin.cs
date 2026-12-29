@@ -1,6 +1,11 @@
 using BepInEx;
+using HarmonyLib;
 using R2API;
 using RoR2;
+using RoR2.UI;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -8,13 +13,14 @@ namespace FrostRelay
 {
     [BepInDependency(ItemAPI.PluginGUID)]
     [BepInDependency(LanguageAPI.PluginGUID)]
-    [BepInPlugin(Guid, "Frost Relay", "1.0.1")]
+    [BepInPlugin(Guid, "Frost Relay", "1.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "dfgdfhndfb.FrostRelay";
         internal static ItemDef Fridge;
         private GameObject display;
         private float nextCheck;
+        private Harmony harmony;
 
         private void Awake()
         {
@@ -39,6 +45,8 @@ namespace FrostRelay
                 true, false, null, new ItemDisplayRuleDict(null));
             Fridge = item.ItemDef;
             ItemAPI.Add(item);
+            harmony = new Harmony(Guid);
+            harmony.PatchAll(typeof(Plugin).Assembly);
             GlobalEventManager.onCharacterDeathGlobal += OnDeath;
             Logger.LogInfo("Frost Relay loaded.");
         }
@@ -46,7 +54,24 @@ namespace FrostRelay
         private void OnDestroy()
         {
             GlobalEventManager.onCharacterDeathGlobal -= OnDeath;
+            harmony?.UnpatchSelf();
             if (display) Destroy(display);
+        }
+
+        [HarmonyPatch]
+        private static class ItemGlow
+        {
+            private static readonly FieldInfo IndexField = AccessTools.Field(typeof(ItemIcon), "_itemIndex");
+
+            private static IEnumerable<MethodBase> TargetMethods() =>
+                AccessTools.GetDeclaredMethods(typeof(ItemIcon)).Where(m => m.Name == "SetItemIndex");
+
+            private static void Postfix(ItemIcon __instance)
+            {
+                if (Fridge && Fridge.itemIndex != ItemIndex.None && IndexField != null &&
+                    (ItemIndex)IndexField.GetValue(__instance) == Fridge.itemIndex && __instance.glowImage)
+                    __instance.glowImage.color = new Color(0.28f, 1f, 0.34f, 0.85f);
+            }
         }
 
         private static void OnDeath(DamageReport report)
@@ -65,6 +90,13 @@ namespace FrostRelay
 
         private void Update()
         {
+            if (display)
+            {
+                float t = Time.time;
+                display.transform.localPosition = new Vector3(0, 3.2f + 0.22f * Mathf.Sin(t * 1.8f), 0);
+                display.transform.localRotation = Quaternion.Euler(
+                    5f * Mathf.Sin(t * 1.3f), t * 42f, 7f * Mathf.Sin(t * 1.6f));
+            }
             // Test shortcut for a solo run.
             if (Input.GetKeyDown(KeyCode.F8) && NetworkServer.active && Run.instance &&
                 PlayerCharacterMasterController.instances.Count == 1)
